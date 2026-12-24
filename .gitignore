@@ -1,0 +1,4 @@
+build/
+*.gma
+.DS_Store
+Thumbs.db
