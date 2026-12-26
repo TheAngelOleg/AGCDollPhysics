@@ -29,10 +29,10 @@ AGCDoll.Config = {
     CoreImpulseScale = 0.08,
     MaxCoreImpulse = 800,
     MovementMomentumScale = 0.95,
-    MaxMovementImpulse = 900,
-    LinearDampingMultiplier = 1.05,
-    AngularDampingMultiplier = 1.45,
-    RagdollMassMultiplier = 2.2,
+    LinearDampingMultiplier = 1.25,
+    AngularDampingMultiplier = 1.65,
+    RagdollMassMultiplier = 4.5,
+    RagdollSpawnMaxSpeed = 280,
     LegRelativeSpeedLimit = 140,
     MaxLegCorrectionImpulse = 1800,
     LegCorrectionDelay = 0.1,
@@ -69,11 +69,6 @@ AGCDoll.Config = {
     NPCBalanceWoundFadeStart = 0.5,
     NPCBalanceVariationSeed = 100,
     NPCBalanceReactionVariation = 0.25,
-    NPCBalanceDurationScaleMin = 0.85,
-    NPCBalanceDurationScaleMax = 1.3,
-    NPCBalanceHighDamageThreshold = 50,
-    NPCBalanceLowDamageScale = 1.2,
-    NPCBalanceHighDamageScale = 0.9,
     NPCBalanceFadeOutPower = 2.5,
 
     -- Limb hit: when shot in arm or leg, NPC stumbles longer before falling down.
@@ -92,7 +87,5 @@ AGCDoll.Config = {
     PostDeathTwitchTorsoWeight = 0.1,
     PostDeathTwitchHeadWeight = 0.05,
     PostDeathTwitchFadeOutPower = 2.5,
-    PostDeathTwitchDamageScale = 0.01,
-    PostDeathTwitchDamageMax = 2,
     PostDeathTwitchLimbBoost = 1.0
 }

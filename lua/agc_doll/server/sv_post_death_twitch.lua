@@ -30,7 +30,7 @@ local twitchImpulseScale = CreateConVar(
     "agc_doll_post_death_twitch_impulse_scale",
     tostring(config.PostDeathTwitchImpulseScale),
     FCVAR_ARCHIVE,
-    "Base scale of limb twitch impulse (multiplied by kill damage).",
+    "Base scale of limb twitch impulse.",
     0,
     3
 )
@@ -58,23 +58,6 @@ local twitchLimbBoost = CreateConVar(
     0.1,
     10
 )
-local twitchDamageScale = CreateConVar(
-    "agc_doll_post_death_twitch_damage_scale",
-    tostring(config.PostDeathTwitchDamageScale),
-    FCVAR_ARCHIVE,
-    "Per-damage multiplier for twitch impulse strength (0 = ignore damage).",
-    0,
-    5
-)
-local twitchDamageMax = CreateConVar(
-    "agc_doll_post_death_twitch_damage_max",
-    tostring(config.PostDeathTwitchDamageMax),
-    FCVAR_ARCHIVE,
-    "Maximum damage-based impulse multiplier.",
-    1,
-    100
-)
-
 local function twitchVector(dir, scale)
     -- Keep direction mostly intact so twitch reacts toward the point of impact,
     -- with only a small random jitter per limb.
@@ -158,15 +141,6 @@ local function applyTwitch(ragdoll, entry)
     local maxImpulse = entry.maxImpulse
     local torqueScale = entry.torqueScale
 
-    -- Stronger killing blows produce stronger twitch. Damage-based scaling only
-    -- engages when entry.damage > 0; otherwise strength stays at the ConVar value.
-    local damageMult = 1
-    local entryDamage = entry.damage or 0
-    if entryDamage > 0 then
-        damageMult = math.Clamp(1 + entryDamage * config.PostDeathTwitchDamageScale, 1,
-            config.PostDeathTwitchDamageMax)
-    end
-
     local twitchDir = entry.twitchDir or Vector(0, 0, 1)
 
     local candidates = {}
@@ -204,7 +178,7 @@ local function applyTwitch(ragdoll, entry)
     candidate.physicsObject:Wake()
     local limbImpulse = twitchVector(
         twitchDir,
-        strength * damageMult * candidate.limbScale * maxImpulse * fade
+        strength * candidate.limbScale * maxImpulse * fade
     )
     if limbImpulse:LengthSqr() > 0 then
         candidate.physicsObject:ApplyForceCenter(limbImpulse)
@@ -218,15 +192,13 @@ local function applyTwitch(ragdoll, entry)
     return true
 end
 
-local function beginTwitch(ragdoll, damageAmount, twitchDir)
-    local damage = damageAmount or 0
+local function beginTwitch(ragdoll, twitchDir)
     local duration = twitchDuration:GetFloat()
 
     local now = CurTime()
     twitchRagdolls[ragdoll] = {
         startTime = now,
         totalDuration = duration,
-        damage = damage,
         impulseScale = twitchImpulseScale:GetFloat(),
         maxImpulse = twitchMaxImpulse:GetFloat(),
         torqueScale = twitchTorqueScale:GetFloat(),
@@ -255,7 +227,7 @@ local function beginTwitch(ragdoll, damageAmount, twitchDir)
     end)
 end
 
-local function startTwitch(ragdoll, damageAmount, twitchDir)
+local function startTwitch(ragdoll, twitchDir)
     if not enabled:GetBool()
         or not IsValid(ragdoll)
         or ragdoll:GetClass() ~= "prop_ragdoll"
@@ -283,34 +255,31 @@ local function startTwitch(ragdoll, damageAmount, twitchDir)
             if not hasActiveController() then
                 timer.Remove(timerName)
                 pendingTwitches[ragdoll] = nil
-                beginTwitch(ragdoll, damageAmount, twitchDir)
+                beginTwitch(ragdoll, twitchDir)
             end
         end)
         return
     end
 
-    beginTwitch(ragdoll, damageAmount, twitchDir)
+    beginTwitch(ragdoll, twitchDir)
 end
 
 hook.Add("CreateEntityRagdoll", "AGCDoll.PostDeathTwitch", function(owner, ragdoll)
     if not IsValid(ragdoll) then return end
 
-    local damage = 0
     local dir = Vector(0, 0, 1)
     if IsValid(owner) and (owner:IsNPC() or owner:IsPlayer()) then
         local damageTime = owner.AGCDollLastDamageTime or 0
         if CurTime() - damageTime <= config.ImpactMemorySeconds then
-            damage = owner.AGCDollLastDamage or 0
             dir = owner.AGCDollLastHitDir or dir
         end
-        owner.AGCDollLastDamage = nil
         owner.AGCDollLastDamageTime = nil
         owner.AGCDollLastHitDir = nil
     end
 
     timer.Simple(0, function()
         if not IsValid(ragdoll) then return end
-        startTwitch(ragdoll, damage, dir)
+        startTwitch(ragdoll, dir)
     end)
 end)
 
@@ -326,27 +295,13 @@ hook.Add("EntityRemoved", "AGCDoll.PostDeathTwitchCleanup", function(ent)
     timer.Remove("AGCDoll.PostDeathTwitchWait_" .. entIdx)
 end)
 
--- Capture the lethal damage so the twitch knows how hard to react.
--- Store only the damage amount, not the CTakeDamageInfo object: it can become
--- NULL by the time the ragdoll is created.
+-- Save the latest impact direction before the damage info becomes invalid.
 hook.Add("EntityTakeDamage", "AGCDoll.RecordLastDamage", function(target, dmginfo)
     if not IsValid(target) or (not target:IsNPC() and not target:IsPlayer()) then return end
-    local damage = math.max(tonumber(dmginfo:GetDamage()) or 0, 0)
-    if damage <= 0 then return end
-
-    local now = CurTime()
-    local damageTime = target.AGCDollLastDamageTime or 0
-    local previousDamage = now - damageTime <= config.ImpactMemorySeconds
-        and (target.AGCDollLastDamage or 0)
-        or 0
-    local isStrongestHit = damage >= previousDamage
-    if isStrongestHit then
-        target.AGCDollLastDamage = damage
-        target.AGCDollLastDamageTime = now
-    end
-
+    if dmginfo:GetDamage() <= 0 then return end
+    target.AGCDollLastDamageTime = CurTime()
     local force = dmginfo:GetDamageForce()
-    if isStrongestHit and isvector(force) and force:LengthSqr() > 0 then
+    if isvector(force) and force:LengthSqr() > 0 then
         target.AGCDollLastHitDir = force:GetNormalized()
     end
 end)

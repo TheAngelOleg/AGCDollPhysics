@@ -15,7 +15,6 @@ local settings = {
     agc_doll_core_impulse_scale = { kind = "number", default = config.CoreImpulseScale, min = 0, max = 1 },
     agc_doll_max_core_impulse = { kind = "number", default = config.MaxCoreImpulse, min = 0, max = 10000 },
     agc_doll_momentum_scale = { kind = "number", default = config.MovementMomentumScale, min = 0, max = 10 },
-    agc_doll_max_momentum_impulse = { kind = "number", default = config.MaxMovementImpulse, min = 0, max = 10000 },
     agc_doll_npc_stumble_balance_duration = { kind = "number", default = config.NPCDeathStumbleDuration, min = 0.1, max = 5 },
     agc_doll_npc_limb_stumble_duration_scale = { kind = "number", default = config.NPCDeathLimbStumbleDurationScale, min = 0.1, max = 20 },
     agc_doll_npc_limb_leg_buckling_scale = { kind = "number", default = config.NPCDeathLimbLegBucklingScale, min = 0, max = 5 },
@@ -32,8 +31,6 @@ local settings = {
     agc_doll_post_death_twitch_impulse_scale = { kind = "number", default = config.PostDeathTwitchImpulseScale, min = 0, max = 3 },
     agc_doll_post_death_twitch_max_impulse = { kind = "number", default = config.PostDeathTwitchMaxImpulse, min = 0, max = 10000 },
     agc_doll_post_death_twitch_torque_scale = { kind = "number", default = config.PostDeathTwitchTorqueScale, min = 0, max = 50 },
-    agc_doll_post_death_twitch_damage_scale = { kind = "number", default = config.PostDeathTwitchDamageScale, min = 0, max = 0.5 },
-    agc_doll_post_death_twitch_damage_max = { kind = "number", default = config.PostDeathTwitchDamageMax, min = 1, max = 50 },
     agc_doll_post_death_twitch_limb_boost = { kind = "number", default = config.PostDeathTwitchLimbBoost, min = 1, max = 5 },
 }
 

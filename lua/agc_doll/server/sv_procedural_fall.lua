@@ -49,14 +49,6 @@ local movementMomentumScale = CreateConVar(
     0,
     10
 )
-local maxMovementImpulse = CreateConVar(
-    "agc_doll_max_momentum_impulse",
-    tostring(config.MaxMovementImpulse),
-    FCVAR_ARCHIVE,
-    "Maximum movement momentum applied to the torso.",
-    0,
-    10000
-)
 
 local function copyVector(value)
     return Vector(value.x, value.y, value.z)
@@ -73,9 +65,6 @@ local function rememberImpact(target, damageInfo)
     end
 
     local previous = recentImpacts[target]
-    if previous and previous.expires >= CurTime() and previous.damage > damage then
-        return
-    end
 
     local force = damageInfo:GetDamageForce()
     if not isvector(force) or force:LengthSqr() <= 0 then
@@ -95,12 +84,25 @@ local function rememberImpact(target, damageInfo)
     end
 
     local isNPC = target:IsNPC()
+    local attacker = damageInfo:GetAttacker()
+    local inflictor = damageInfo:GetInflictor()
+    local weaponClass = ""
+    if IsValid(attacker) and attacker:IsPlayer() and IsValid(attacker:GetActiveWeapon()) then
+        weaponClass = string.lower(attacker:GetActiveWeapon():GetClass() or "")
+    elseif IsValid(inflictor) then
+        weaponClass = string.lower(inflictor:GetClass() or "")
+    end
+    local isBlast = damageInfo:IsExplosionDamage()
+        or bit.band(damageInfo:GetDamageType(), DMG_BLAST) ~= 0
+
     recentImpacts[target] = {
         force = copyVector(force),
         velocity = copyVector(velocity),
         position = copyVector(position),
         damage = damage,
         isNPC = isNPC,
+        isBlast = isBlast,
+        isARC9 = string.StartWith(weaponClass, "arc9_"),
         hitRegion = AGCDoll.ClassifyEntityImpact(target, position),
         expires = CurTime() + config.ImpactMemorySeconds
     }
@@ -231,6 +233,26 @@ local function stabilizeLegMotion(ragdoll)
     end
 end
 
+local function initializeRagdollVelocity(ragdoll, velocity, maxSpeed)
+    local speed = velocity:Length()
+    if maxSpeed > 0 and speed > maxSpeed then
+        velocity = velocity * (maxSpeed / speed)
+    end
+    for index = 0, ragdoll:GetPhysicsObjectCount() - 1 do
+        local physicsObject = ragdoll:GetPhysicsObjectNum(index)
+        if IsValid(physicsObject) and physicsObject:IsMotionEnabled() then
+            physicsObject:SetVelocity(velocity)
+            local angularVelocity = physicsObject:GetAngleVelocity()
+            local retained = angularVelocity * 0.25
+            local angularSpeed = retained:Length()
+            if angularSpeed > 90 then
+                retained = retained * (90 / angularSpeed)
+            end
+            physicsObject:AddAngleVelocity(retained - angularVelocity)
+        end
+    end
+end
+
 local function applyProceduralImpact(ragdoll, impact)
     if not IsValid(ragdoll)
         or type(impact) ~= "table"
@@ -245,6 +267,8 @@ local function applyProceduralImpact(ragdoll, impact)
     end
 
     tuneRagdollDamping(ragdoll)
+    local velocity = isvector(impact.velocity) and impact.velocity or Vector(0, 0, 0)
+    initializeRagdollVelocity(ragdoll, velocity * movementMomentumScale:GetFloat(), config.RagdollSpawnMaxSpeed)
 
     local coreObject = findCorePhysicsObject(ragdoll)
     local hitObject = findClosestPhysicsObject(ragdoll, impact.position)
@@ -262,7 +286,8 @@ local function applyProceduralImpact(ragdoll, impact)
     local impactApplied = enabled:GetBool() and IsValid(hitObject)
     local impulse = Vector(0, 0, 0)
     if impactApplied then
-        impulse = impact.force * forceScale:GetFloat()
+        local direction = impact.force:LengthSqr() > 0 and impact.force:GetNormalized() or -ragdoll:GetForward()
+        impulse = direction * maxImpulse:GetFloat() * forceScale:GetFloat()
         local mass = hitObject:GetMass()
         local bodyImpulseLimit = maxImpulse:GetFloat()
 
@@ -291,24 +316,15 @@ local function applyProceduralImpact(ragdoll, impact)
         end
 
         if IsValid(coreObject) then
-            local impactVelocity = isvector(impact.velocity) and impact.velocity or Vector(0, 0, 0)
             if not impact.isNPC then
                 AGCDoll.ApplyDeathSpineImpulse(ragdoll, hitObject, coreObject, impact, impulse)
 
-                local coreImpulse = impactVelocity * movementMomentumScale:GetFloat()
-                coreImpulse = limitImpulse(coreImpulse, maxMovementImpulse:GetFloat())
+                local coreImpulse = Vector(0, 0, 0)
                 if coreObject ~= hitObject then
-                    coreImpulse = coreImpulse + impulse * coreImpulseScale:GetFloat()
+                    coreImpulse = impulse * coreImpulseScale:GetFloat()
                 end
                 coreImpulse = limitMassScaledImpulse(coreImpulse, coreObject, maxCoreImpulse:GetFloat())
                 if coreImpulse:LengthSqr() > 0 then
-                    coreObject:ApplyForceCenter(coreImpulse)
-                end
-            else
-                local coreImpulse = impactVelocity * movementMomentumScale:GetFloat() * 0.5
-                coreImpulse = limitMassScaledImpulse(coreImpulse, coreObject, maxMovementImpulse:GetFloat())
-
-                if coreImpulse:LengthSqr() > 0 and coreObject ~= hitObject then
                     coreObject:ApplyForceCenter(coreImpulse)
                 end
             end
@@ -359,6 +375,8 @@ hook.Add("EntityTakeDamage", "AGCDoll.RememberImpact", rememberImpact)
 
 hook.Add("CreateEntityRagdoll", "AGCDoll.ProceduralFall", function(owner, ragdoll)
     if not IsValid(ragdoll) then return end
+
+    tuneRagdollDamping(ragdoll)
     
     local impact = IsValid(owner) and recentImpacts[owner] or nil
     if IsValid(owner) then

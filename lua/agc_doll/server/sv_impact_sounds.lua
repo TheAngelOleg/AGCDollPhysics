@@ -208,7 +208,7 @@ hook.Add("CreateEntityRagdoll", "AGCDoll.AttachCreatedRagdollSound", function(_,
     attachImpactSound(ragdoll)
 end)
 
-hook.Add("RemoveEntity", "AGCDoll.CleanupImpactSound", function(entity)
+hook.Add("EntityRemoved", "AGCDoll.CleanupImpactSound", function(entity)
     if not entity then return end
     nextSoundTime[entity] = nil
     attached[entity] = nil

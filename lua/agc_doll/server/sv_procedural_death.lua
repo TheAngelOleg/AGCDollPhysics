@@ -37,26 +37,6 @@ local npcLimbDisableWoundReach = CreateConVar(
     "Disable wound-reach arm animation when NPC is hit in a limb."
 )
 
-local function computeAdaptiveDuration(baseDuration, damageAmount, ragdollEntIndex)
-    local damageThreshold = math.max(tonumber(config.NPCBalanceHighDamageThreshold) or 1, 0.001)
-    local damageScale = 1.0
-    if damageAmount >= damageThreshold then
-        damageScale = config.NPCBalanceHighDamageScale
-    else
-        local t = damageAmount / damageThreshold
-        damageScale = Lerp(t, config.NPCBalanceLowDamageScale, config.NPCBalanceHighDamageScale)
-    end
-    
-    local variationSeed = math.max(math.floor(tonumber(config.NPCBalanceVariationSeed) or 1), 1)
-    local seed = (ragdollEntIndex or 0) % variationSeed
-    local variationBase = (seed / variationSeed) * 2 - 1
-    local variation = variationBase * config.NPCBalanceReactionVariation
-    local variationScale = Lerp(math.abs(variation), 1.0, 
-        variation > 0 and config.NPCBalanceDurationScaleMax or config.NPCBalanceDurationScaleMin)
-    
-    return baseDuration * damageScale * variationScale
-end
-
 local function findSpinePhysicsObject(ragdoll, hitObject, coreObject)
     for index = 0, ragdoll:GetPhysicsObjectCount() - 1 do
         local physicsObject = ragdoll:GetPhysicsObjectNum(index)
@@ -283,10 +263,6 @@ function AGCDoll.StartActiveDeathController(ragdoll, coreObject, impact)
 
     local baseDuration = impact.isNPC and npcStumbleDuration:GetFloat() or config.ActiveDeathDuration
     local adaptiveDuration = baseDuration
-    
-    if impact.damage then
-        adaptiveDuration = computeAdaptiveDuration(baseDuration, impact.damage, ragdoll:EntIndex())
-    end
 
     if limbHit then
         local durationScale = impact.isNPC and npcLimbStumbleDurationScale:GetFloat() or 2.0
